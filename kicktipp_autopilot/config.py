@@ -48,6 +48,8 @@ class Credentials:
     email: str
     password: str
     group: str
+    # Anmeldung aus Brave übernehmen statt mit E-Mail/Passwort (`--brave-session`).
+    brave_session: bool = False
 
 
 def load_credentials(

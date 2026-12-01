@@ -12,6 +12,7 @@ python-dotenv==1.2.2       # .env laden
 # Ein separater ChromeDriver-Download ist nicht nötig: Selenium bringt seit 4.6
 # den "Selenium Manager" mit, der den passenden Treiber automatisch lädt.
 selenium==4.46.0
+secretstorage==3.5.0       # Brave-Schlüssel aus dem Schlüsselbund (--brave-session); zieht cryptography mit
 
 # --- Entwicklung ---
 pytest==9.1.1

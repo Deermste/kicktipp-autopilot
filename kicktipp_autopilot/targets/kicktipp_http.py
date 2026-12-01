@@ -77,6 +77,9 @@ class KicktippHttp:
     # ── Anmeldung ───────────────────────────────────────────────────────
 
     def login(self) -> None:
+        if self._credentials.brave_session:
+            self._login_from_brave()
+            return
         try:
             self.client.post(
                 LOGIN_PATH,
@@ -94,6 +97,30 @@ class KicktippHttp:
                 "Anmeldung fehlgeschlagen — E-Mail oder Passwort in der .env prüfen."
             )
         log.info("Bei Kicktipp angemeldet.")
+
+    def _login_from_brave(self) -> None:
+        """Die in Brave bestehende Sitzung übernehmen (siehe `brave_session.py`).
+
+        Der Form-POST scheitert seit Ende November 2026 an Cloudflare Turnstile;
+        die Prüfung bestehst du beim Anmelden in Brave selbst.
+        """
+        from ..brave_session import kicktipp_cookies
+
+        self.client.cookies.clear()
+        for cookie in kicktipp_cookies():
+            self.client.cookies.set(
+                cookie.name, cookie.value, domain=cookie.domain, path=cookie.path
+            )
+        try:
+            angemeldet = self.is_logged_in()
+        except httpx.HTTPError as exc:
+            raise SubmissionError(f"Kicktipp nicht erreichbar: {exc}") from exc
+        if not angemeldet:
+            raise SubmissionError(
+                "Die Kicktipp-Anmeldung in Brave ist abgelaufen — bitte in Brave "
+                "auf kicktipp.de neu anmelden und danach erneut starten."
+            )
+        log.info("Bei Kicktipp angemeldet (Sitzung aus Brave).")
 
     def is_logged_in(self) -> bool:
         """Geschützte Seite ohne Weiterleitung erreichbar?

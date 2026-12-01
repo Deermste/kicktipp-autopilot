@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from rich.console import Console
 from rich.table import Table
 
+from . import notify
 from .config import LEAGUES, Credentials, GroupConfig, LeagueRef
 from .errors import AutopilotError, MappingError, NotDrawnError, SubmissionError
 from .matching.matcher import MatchReport, TeamMatcher, load_aliases
@@ -226,6 +227,28 @@ def render_summary(outcomes: list[GroupOutcome]) -> None:
     console.print(table)
 
 
+def notify_summary(outcomes: list[GroupOutcome], *, submit: bool) -> None:
+    """Die Bilanz eines Laufs als Desktop-Benachrichtigung (`--notify`)."""
+    getippt = sum(o.written for o in outcomes)
+    gruppen = [o.group for o in outcomes if o.written]
+    fehler = [o for o in outcomes if o.failed]
+
+    if fehler:
+        titel = f"Kicktipp: {len(fehler)} von {len(outcomes)} Gruppen fehlgeschlagen"
+    elif getippt and submit:
+        titel = f"{getippt} Tipps in {len(gruppen)} Gruppe(n) abgegeben ✓"
+    elif getippt:
+        titel = f"Vorschau: {getippt} Tipps in {len(gruppen)} Gruppe(n)"
+    else:
+        titel = "Kicktipp: nichts zu tippen"
+
+    zeilen = [
+        f"{o.group}: {o.written} getippt" if o.written else f"{o.group}: {o.status}"
+        for o in outcomes
+    ]
+    notify.send(titel, "\n".join(zeilen), error=bool(fehler))
+
+
 # ── Abläufe ─────────────────────────────────────────────────────────────
 
 
@@ -267,6 +290,7 @@ def run_groups(
     use_browser: bool = False,
     headless: bool = True,
     allow_partial: bool = False,
+    notify: bool = False,
     target: TippTarget | None = None,
     source: PredicdSource | None = None,
     require_fixtures: bool | None = None,
@@ -357,6 +381,8 @@ def run_groups(
 
     if mehrere:
         render_summary(outcomes)
+    if notify:
+        notify_summary(outcomes, submit=submit)
 
     gescheitert = [o for o in outcomes if o.failed]
     if gescheitert:

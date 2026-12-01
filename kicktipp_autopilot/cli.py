@@ -10,12 +10,14 @@ Ansage.** Ohne `--submit` wird nichts abgesendet.
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 import logging
 import sys
 
 from rich.logging import RichHandler
 from rich.table import Table
 
+from . import notify
 from .config import (
     LEAGUES,
     Credentials,
@@ -227,6 +229,18 @@ def build_parser() -> argparse.ArgumentParser:
         "--show-browser", action="store_true",
         help="Browserfenster sichtbar machen (impliziert --browser).",
     )
+    parser.add_argument(
+        "--brave-session", action="store_true",
+        help=(
+            "Die Kicktipp-Anmeldung aus Brave übernehmen statt mit E-Mail und "
+            "Passwort anzumelden (nötig, seit Kicktipp eine Cloudflare-Prüfung "
+            "im Login hat). Vorher einmal in Brave bei kicktipp.de anmelden."
+        ),
+    )
+    parser.add_argument(
+        "--notify", action="store_true",
+        help="Ergebnis zusätzlich als Desktop-Benachrichtigung melden.",
+    )
     parser.add_argument("-v", "--verbose", action="store_true", help="Ausführliche Ausgabe.")
     return parser
 
@@ -265,6 +279,15 @@ def check_combinations(args: argparse.Namespace) -> None:
         )
 
 
+def _credentials(args: argparse.Namespace, *posargs, **kwargs) -> Credentials:
+    credentials = load_credentials(*posargs, **kwargs)
+    if args.brave_session:
+        if args.browser or args.show_browser:
+            raise ConfigError("--brave-session gilt nur für den HTTP-Weg, nicht mit --browser.")
+        credentials = replace(credentials, brave_session=True)
+    return credentials
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     _setup_logging(args.verbose)
@@ -286,7 +309,7 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.list_groups:
             return run_list_groups(
-                load_credentials(require_group=False), use_browser, headless
+                _credentials(args, require_group=False), use_browser, headless
             )
 
         if args.no_kicktipp:
@@ -300,7 +323,7 @@ def main(argv: list[str] | None = None) -> int:
         # Bei --all-groups und im Menü kommen die Gruppen aus der config.toml;
         # eine KICKTIPP_GROUP in der .env wird dann nicht gebraucht.
         aus_config = args.all_groups or args.interactive
-        credentials = load_credentials(args.group, require_group=not aus_config)
+        credentials = _credentials(args, args.group, require_group=not aus_config)
 
         if args.interactive:
             from .interactive import run_interactive
@@ -328,10 +351,13 @@ def main(argv: list[str] | None = None) -> int:
             use_browser=use_browser,
             headless=headless,
             allow_partial=args.allow_partial,
+            notify=args.notify,
         )
 
     except AutopilotError as error:
         console.print(f"\n[red]Fehler:[/red] {error}")
+        if args.notify:
+            notify.send("Kicktipp: Fehler", str(error), error=True)
         return 1
     except KeyboardInterrupt:
         console.print("\nAbgebrochen.")
