@@ -13,6 +13,7 @@ https://github.com/user-attachments/assets/4c21c799-8883-435b-b7d7-60eed546c59d
 ## Features
 
 - **No browser required** — Both predicd and Kicktipp are driven over plain HTTP. A full run takes ~1 second instead of ~20
+- **Reuses your Brave login** — Kicktipp's login form now carries a Cloudflare check that turns scripts away; `--brave-session` takes over the session you already have in Brave instead
 - **Dry run by default** — Shows exactly what it would submit; writing requires `--submit`
 - **Verified writes** — After submitting, the saved tips are read back and compared against the plan
 - **Fixture-based matching** — Pairs games by home *and* away team, so it works even when the matchday label is missing (`Finale`, `Achtelfinale`, …)
@@ -26,7 +27,7 @@ https://github.com/user-attachments/assets/4c21c799-8883-435b-b7d7-60eed546c59d
 - **Stops instead of half-tipping** — If any game on the page has no clear prediction, nothing is submitted at all
 - **Optional tip strategies** — Uses the bookmaker odds Kicktipp shows next to each game to pick better scores (`faustregel`) and to side with the favourite (`favorit`); off unless you switch it on
 - **Knows when it is too early** — Rounds that Kicktipp has not drawn yet are named as such, not blamed on your config
-- **Offline tests** — 279 tests run against saved HTML, catching layout changes before they cost you points
+- **Offline tests** — 282 tests run against saved HTML, catching layout changes before they cost you points
 
 ---
 
@@ -79,7 +80,7 @@ sudo apt install -y /tmp/chrome.deb
 1. **Clone the repository**
 
    ```bash
-   git clone https://github.com/TrustPaddy/kicktipp-autopilot.git
+   git clone https://github.com/Deermste/kicktipp-autopilot.git
    cd kicktipp-autopilot
    ```
 
@@ -110,6 +111,10 @@ sudo apt install -y /tmp/chrome.deb
 
    > `.env` holds your credentials in plain text and is excluded from git via
    > `.gitignore`. Never commit it.
+
+   > **Since late November 2026 the password login no longer works on its
+   > own** — see [Logging in via Brave](#logging-in-via-brave---brave-session).
+   > `.env` is still needed for the group name and as a fallback.
 
 ---
 
@@ -213,7 +218,40 @@ python -m kicktipp_autopilot --no-kicktipp
 | `--list-matchdays` | Show the group's matchdays with their `--matchday` number |
 | `--browser` | Use Selenium instead of HTTP (fallback, ~20× slower) |
 | `--show-browser` | Show the browser window (implies `--browser`) |
+| `--brave-session` | Take over the Kicktipp login from Brave instead of logging in with e-mail and password — see below |
+| `--notify` | Also report the result as a desktop notification (for runs without a terminal) |
 | `-v` | Verbose output |
+
+### Logging in via Brave (`--brave-session`)
+
+In late November 2026 Kicktipp added a **Cloudflare Turnstile** check to its
+login form, explicitly to keep automated programs out. Logging in with e-mail
+and password now bounces back to the login page — over HTTP as well as through
+Selenium, even when a human clicks the button in the Selenium window. The
+error says *„E-Mail oder Passwort in der .env prüfen"*, but the credentials
+are fine.
+
+`--brave-session` sidesteps the login instead of fighting the check: you log in
+to kicktipp.de in Brave as usual (and pass the check yourself), and the
+autopilot reuses that session over plain HTTP.
+
+```bash
+# once: log in to kicktipp.de in Brave, then
+kicktipp --brave-session --all-groups            # preview
+kicktipp --brave-session --all-groups --submit   # submit
+```
+
+- **Brave does not need to be running.** The session is read from Brave's
+  cookie store on disk.
+- **One login lasts about six months** — Kicktipp sets a persistent `login`
+  cookie. Clicking *Abmelden* in Brave or clearing its cookies ends it early;
+  the run then stops with a message asking you to log in again.
+- **Only kicktipp.de cookies are read.** Brave encrypts its cookies; the key
+  comes from the desktop keyring (Secret Service, via `secretstorage`) and is
+  used in memory only. Profiles of Brave and Brave Origin are both searched;
+  the most recently used one with a Kicktipp login wins.
+- **Linux only**, and it needs a desktop session with an unlocked keyring — so
+  it cannot run headless on a server or a Raspberry Pi.
 
 ### Tip strategies
 
@@ -375,6 +413,11 @@ kicktipp              # HTTP      ~1 s
 kicktipp --browser    # Selenium  ~11 s
 ```
 
+> **Login:** since late November 2026 neither path can log in with e-mail and
+> password any more (Cloudflare check, see
+> [Logging in via Brave](#logging-in-via-brave---brave-session)). Use
+> `--brave-session`, which works over HTTP.
+
 > **Why HTTP is the better default:** Kicktipp's cookie banner loads
 > asynchronously and covers the "Tipps speichern" button, which made the
 > browser path fail until it was worked around with scrolling, re-dismissing
@@ -443,6 +486,8 @@ Kicktipp-Autopilot/
 │   ├── config.py         # .env + config.toml + league registry
 │   ├── models.py         # Prediction, Fixture, MatchResult
 │   ├── strategy.py       # Optional tip strategies (odds -> adjusted score)
+│   ├── brave_session.py  # --brave-session: Kicktipp cookies from Brave
+│   ├── notify.py         # --notify: desktop notification at the end of a run
 │   ├── errors.py         # Typed errors
 │   ├── selectors.py      # ALL CSS selectors, with verification dates
 │   ├── sources/
@@ -456,12 +501,13 @@ Kicktipp-Autopilot/
 │       ├── kicktipp_parse.py # HTML -> objects (shared, offline-testable)
 │       ├── kicktipp_http.py  # Default transport: plain HTTP
 │       └── kicktipp.py       # Fallback transport: Selenium
-├── tests/                # 279 tests, run fully offline
+├── tests/                # 282 tests, run fully offline
 │   ├── test_mehrere_ligen.py  # Groups with several competitions
 │   ├── test_alle_gruppen.py   # --all-groups: loop, isolation, summary
 │   ├── test_interaktiv.py     # The menu, with questionary stubbed out
 │   ├── test_strategy.py       # Tip strategies, from odds to the verified submit
 │   ├── test_ueberschreiben.py # ueberschreiben in config.toml vs. --(no-)overwrite
+│   ├── test_brave_session.py  # Decrypting Brave cookies, with self-made test data
 │   └── fixtures/         # Saved HTML pages (anonymised)
 ├── kicktipp              # Launcher script (symlinked into ~/.local/bin)
 ├── BL-Tipp.py            # Original single-file version (fallback)
@@ -501,4 +547,4 @@ the page that was just read, never assembled by hand.
 ## Disclaimer
 
 This project is intended for **personal and educational use only**. Use it responsibly and in accordance with the terms of service of both predicd.com and Kicktipp. The authors are not responsible for any misuse or consequences arising from the use of this software.
-Furthermore, the script depends on the website predicd.com. The layout may change at any time, which would cause the script to stop working. This programme was last tested in February 2026.
+Furthermore, the script depends on the website predicd.com. The layout may change at any time, which would cause the script to stop working. This programme was last tested in December 2026.
