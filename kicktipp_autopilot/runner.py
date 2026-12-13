@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from rich.console import Console
 from rich.table import Table
 
-from . import notify
+from . import notify, protokoll
 from .config import LEAGUES, Credentials, GroupConfig, LeagueRef
 from .errors import AutopilotError, MappingError, NotDrawnError, SubmissionError
 from .matching.matcher import MatchReport, TeamMatcher, load_aliases
@@ -538,7 +538,9 @@ def run_one_group(
         f"{len(page.fixtures)} Spielen)[/dim]"
     )
 
-    tips = _tips(report, page.fixtures, strategies, odds_seen)
+    #  Quoten aller Seiten dieses Laufs; bei einer einzelnen Gruppe nur diese.
+    bekannt = odds_seen if odds_seen is not None else {}
+    tips = _tips(report, page.fixtures, strategies, bekannt)
 
     # Was tatsächlich geschrieben würde — bereits getippte Spiele bleiben
     # unangetastet, sofern nicht --overwrite gesetzt ist.
@@ -644,6 +646,26 @@ def run_one_group(
         f"\n[green]{len(changes)} Tipps eingetragen, abgesendet und "
         f"gegengelesen.[/green] ({len(report.matched) - len(changes)} unverändert gelassen)"
     )
+
+    # Festhalten, was zum Zeitpunkt der Abgabe feststand — die einzige
+    # Grundlage, auf der sich Strategien später sauber vergleichen lassen.
+    zeilen = [
+        protokoll.record(
+            group=group,
+            matchday_title=page.title,
+            matchday_index=page.form_fields.get("spieltagIndex"),
+            fixture=match.fixture,
+            prediction=match.prediction,
+            tip=tips[match.fixture.tip_id],
+            odds=match.fixture.odds or bekannt.get(_odds_key(match.fixture)),
+            strategies=strategies,
+        )
+        for match in report.matched
+        if match.fixture.tip_id in changes
+    ]
+    pfad = protokoll.append(zeilen)
+    if pfad is not None:
+        console.print(f"[dim]{len(zeilen)} Tipps protokolliert in {pfad}[/dim]")
     ergebnis.status = EINGETRAGEN
     ergebnis.written = len(changes)
     return ergebnis

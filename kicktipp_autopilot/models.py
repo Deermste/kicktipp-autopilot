@@ -55,6 +55,9 @@ class Fixture:
     # None, solange Kicktipp noch keine anbietet. Grundlage der Tippstrategien
     # in `strategy.py`.
     odds: tuple[float, float, float] | None = None
+    # Kicktipps Punkteregel (Heimsieg, Remis, Gastsieg), z. B. (3, 9, 9) für
+    # "3 - 9 - 9". Nur in Gruppen mit Quotenwertung vorhanden, sonst None.
+    points_rule: tuple[int, int, int] | None = None
 
     def __str__(self) -> str:
         return f"{self.home_team} vs {self.away_team}"

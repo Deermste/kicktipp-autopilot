@@ -37,6 +37,7 @@ _TIP_FIELD_RE = re.compile(r"spieltippForms\[(\d+)\]\.(heimTipp|gastTipp)")
 # Tendenzspalte "3 - 9 - 9" und Anstoßzeit "28.08.26 20:30"
 _TENDENCY_RE = re.compile(r"[\d\s\-–]+")
 _DATE_RE = re.compile(r"\d{1,2}\.\d{1,2}\.\d{2,4}")
+_POINTS_RULE_RE = re.compile(r"(\d+)\s*[-–]\s*(\d+)\s*[-–]\s*(\d+)")
 
 # Platzhalter für Paarungen, die noch nicht ausgelost sind. Kicktipp legt den
 # Spielplan trotzdem schon an — mit Platzhalternamen und einem Sammeltermin.
@@ -227,10 +228,20 @@ def parse_fixtures(html: str | BeautifulSoup) -> list[Fixture]:
                 tip_id=tip_id,
                 kickoff=kickoffs.get(id(row)),
                 odds=_odds_of(row),
+                points_rule=_points_rule_of(row),
             )
         )
 
     return fixtures
+
+
+def _points_rule_of(row: Tag) -> tuple[int, int, int] | None:
+    """Die Punkteregel "3 - 9 - 9" einer Spielzeile, sonst None."""
+    for cell in row.find_all("td"):
+        match = _POINTS_RULE_RE.fullmatch(cell.get_text(" ", strip=True))
+        if match:
+            return int(match[1]), int(match[2]), int(match[3])
+    return None
 
 
 def _odds_of(row: Tag) -> tuple[float, float, float] | None:

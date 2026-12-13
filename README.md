@@ -27,7 +27,7 @@ https://github.com/user-attachments/assets/4c21c799-8883-435b-b7d7-60eed546c59d
 - **Stops instead of half-tipping** — If any game on the page has no clear prediction, nothing is submitted at all
 - **Optional tip strategies** — Uses the bookmaker odds Kicktipp shows next to each game to pick better scores (`faustregel`) and to side with the favourite (`favorit`); off unless you switch it on
 - **Knows when it is too early** — Rounds that Kicktipp has not drawn yet are named as such, not blamed on your config
-- **Offline tests** — 282 tests run against saved HTML, catching layout changes before they cost you points
+- **Offline tests** — 292 tests run against saved HTML, catching layout changes before they cost you points
 
 ---
 
@@ -296,6 +296,30 @@ them. During `--all-groups` a group without odds reuses those of an earlier
 group in the same run (same pairing, same kick-off). So put mixed groups last
 in `config.toml`.
 
+#### Tip log
+
+Whether a strategy really helps cannot be worked out afterwards from Kicktipp
+alone. Once a game has started, Kicktipp shows odds taken *during* the match
+(Dortmund at 1.01 against Paderborn), and predicd keeps revising its
+predictions until kick-off. So every submit writes down what was known at
+that moment, one JSON line per game:
+
+```json
+{"version": 1, "zeit": "2026-12-13T10:02:04+01:00", "gruppe": "my-league",
+ "spieltag": "14. Spieltag", "spieltag_index": "14", "liga": "bundesliga",
+ "spiel_id": "1503034386", "heim": "FC Bayern München", "gast": "SC Paderborn 07",
+ "anstoss": "19.12.26 15:30", "quoten": [1.2, 8.75, 10.0], "quoten_fremd": false,
+ "punkteregel": [3, 9, 9], "predicd": [3, 1], "tipp": [3, 0],
+ "grund": "Faustregel", "strategie": ["favorit", "faustregel"]}
+```
+
+The file is `~/.local/share/kicktipp-autopilot/tipps.jsonl` (it follows
+`$XDG_DATA_HOME`; set `KICKTIPP_PROTOKOLL` for another path). Only tips that
+were submitted and read back are logged, never a preview. Every run appends,
+so for each game the last line before kick-off is the tip that counted.
+`quoten_fremd` marks odds borrowed from another group in the same run. If the
+log cannot be written, the run still succeeds and prints a warning.
+
 ### Overwriting by default
 
 By default a tip that is already on Kicktipp is never touched. That protects
@@ -488,6 +512,7 @@ Kicktipp-Autopilot/
 │   ├── strategy.py       # Optional tip strategies (odds -> adjusted score)
 │   ├── brave_session.py  # --brave-session: Kicktipp cookies from Brave
 │   ├── notify.py         # --notify: desktop notification at the end of a run
+│   ├── protokoll.py      # Tip log: odds, predicd and tip at the moment of submitting
 │   ├── errors.py         # Typed errors
 │   ├── selectors.py      # ALL CSS selectors, with verification dates
 │   ├── sources/
@@ -501,12 +526,13 @@ Kicktipp-Autopilot/
 │       ├── kicktipp_parse.py # HTML -> objects (shared, offline-testable)
 │       ├── kicktipp_http.py  # Default transport: plain HTTP
 │       └── kicktipp.py       # Fallback transport: Selenium
-├── tests/                # 282 tests, run fully offline
+├── tests/                # 292 tests, run fully offline
 │   ├── test_mehrere_ligen.py  # Groups with several competitions
 │   ├── test_alle_gruppen.py   # --all-groups: loop, isolation, summary
 │   ├── test_interaktiv.py     # The menu, with questionary stubbed out
 │   ├── test_strategy.py       # Tip strategies, from odds to the verified submit
 │   ├── test_ueberschreiben.py # ueberschreiben in config.toml vs. --(no-)overwrite
+│   ├── test_protokoll.py      # The tip log: what is written, and when not
 │   ├── test_brave_session.py  # Decrypting Brave cookies, with self-made test data
 │   └── fixtures/         # Saved HTML pages (anonymised)
 ├── kicktipp              # Launcher script (symlinked into ~/.local/bin)
